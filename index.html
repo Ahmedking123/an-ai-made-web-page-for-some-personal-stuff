@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Night Sky</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: radial-gradient(circle at center, #0a192f 0%, #050b16 100%);
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            user-select: none;
+            touch-action: none;
+        }
+
+        #skyCanvas { display: block; }
+
+        #message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -40%);
+            color: white;
+            text-align: center;
+            opacity: 0;
+            transition: opacity 3s ease-in-out, transform 4s ease-out;
+            pointer-events: none;
+            width: 85%;
+            z-index: 10;
+        }
+
+        .glow-text {
+            font-weight: 200;
+            font-size: 2.2rem;
+            letter-spacing: 4px;
+            line-height: 1.5;
+            text-shadow: 0 0 30px rgba(255, 255, 255, 0.8);
+        }
+
+        #counter {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 255, 255, 0.4);
+            font-size: 0.8rem;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+        }
+
+        #resetBtn {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: rgba(255, 255, 255, 0.6);
+            padding: 10px 25px;
+            cursor: pointer;
+            font-size: 0.7rem;
+            letter-spacing: 2px;
+            border-radius: 30px;
+            opacity: 0;
+            transition: all 0.5s ease;
+        }
+
+        #resetBtn.visible { opacity: 1; }
+    </style>
+</head>
+<body>
+
+    <div id="counter">Swipe to find the stars</div>
+
+    <div id="message">
+        <h1 class="glow-text">You are the most stunning girl I have ever seen</h1>
+    </div>
+
+    <button id="resetBtn" onclick="resetSky()">Start Over</button>
+
+    <canvas id="skyCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('skyCanvas');
+        const ctx = canvas.getContext('2d');
+        const messageDiv = document.getElementById('message');
+        const resetBtn = document.getElementById('resetBtn');
+        const counter = document.getElementById('counter');
+
+        let stars = [];
+        let mouse = { x: null, y: null };
+        let revealCount = 0;
+        const totalStars = 100; // Lowered to 100 for a faster, smoother experience
+        const connectionDistance = 130;
+
+        window.addEventListener('resize', init);
+        
+        const updateMouse = (e) => {
+            const rect = canvas.getBoundingClientRect();
+            mouse.x = (e.clientX || (e.touches ? e.touches[0].clientX : null)) - rect.left;
+            mouse.y = (e.clientY || (e.touches ? e.touches[0].clientY : null)) - rect.top;
+            if (revealCount > 2) resetBtn.classList.add('visible');
+        };
+
+        window.addEventListener('mousemove', updateMouse);
+        window.addEventListener('touchstart', updateMouse);
+        window.addEventListener('touchmove', updateMouse);
+
+        class Star {
+            constructor() {
+                this.x = Math.random() * canvas.width;
+                this.y = Math.random() * canvas.height;
+                // Larger stars
+                this.size = Math.random() * 2 + 1.2; 
+                this.revealed = false;
+                this.pulse = Math.random() * Math.PI;
+            }
+
+            draw() {
+                // Faintly visible even when not revealed
+                let opacity = this.revealed ? 
+                    (Math.abs(Math.sin(this.pulse)) * 0.4 + 0.6) : 0.15;
+                
+                ctx.shadowBlur = this.revealed ? 10 : 0;
+                ctx.shadowColor = "white";
+                
+                ctx.fillStyle = `rgba(255, 255, 255, ${opacity})`;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.shadowBlur = 0; // Reset for next draw
+                this.pulse += 0.04;
+            }
+
+            update() {
+                if (!this.revealed && mouse.x) {
+                    let dx = mouse.x - this.x;
+                    let dy = mouse.y - this.y;
+                    let distance = Math.sqrt(dx * dx + dy * dy);
+                    // Larger "catch" area (80px instead of 60px)
+                    if (distance < 80) { 
+                        this.revealed = true;
+                        revealCount++;
+                        updateCounter();
+                    }
+                }
+            }
+        }
+
+        function updateCounter() {
+            let remaining = totalStars - revealCount;
+            if (remaining > 0) {
+                counter.innerText = `${remaining} stars left to find`;
+            } else {
+                counter.innerText = "";
+            }
+        }
+
+        function init() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            stars = [];
+            for (let i = 0; i < totalStars; i++) {
+                stars.push(new Star());
+            }
+        }
+
+        function resetSky() {
+            revealCount = 0;
+            messageDiv.style.opacity = 0;
+            messageDiv.style.transform = "translate(-50%, -40%)";
+            resetBtn.classList.remove('visible');
+            counter.innerText = "Swipe to find the stars";
+            stars.forEach(s => s.revealed = false);
+        }
+
+        function connect() {
+            for (let a = 0; a < stars.length; a++) {
+                for (let b = a + 1; b < stars.length; b++) {
+                    if (stars[a].revealed && stars[b].revealed) {
+                        let dx = stars[a].x - stars[b].x;
+                        let dy = stars[a].y - stars[b].y;
+                        let distance = Math.sqrt(dx * dx + dy * dy);
+
+                        if (distance < connectionDistance) {
+                            ctx.strokeStyle = `rgba(255, 255, 255, ${0.2 - distance/connectionDistance * 0.2})`;
+                            ctx.lineWidth = 0.8;
+                            ctx.beginPath();
+                            ctx.moveTo(stars[a].x, stars[a].y);
+                            ctx.lineTo(stars[b].x, stars[b].y);
+                            ctx.stroke();
+                        }
+                    }
+                }
+            }
+        }
+
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            stars.forEach(star => {
+                star.update();
+                star.draw();
+            });
+            connect();
+
+            if (revealCount >= totalStars) {
+                messageDiv.style.opacity = 1;
+                messageDiv.style.transform = "translate(-50%, -50%)";
+                resetBtn.classList.add('visible');
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        init();
+        animate();
+    </script>
+</body>
+</html>
